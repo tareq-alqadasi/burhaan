@@ -38,7 +38,7 @@ svg.g .done rect{fill:var(--ok);stroke:var(--ok)}svg.g .done text{fill:#fff}
 .res{padding:10px 14px;border-radius:8px;margin:10px 0;border:1px solid}.res.ok{color:var(--ok)}.res.no{color:var(--bad)}
 pre{direction:ltr;text-align:left;background:var(--pn);border:1px solid var(--line);padding:10px;overflow-x:auto;border-radius:6px}
 #toast{position:fixed;bottom:calc(16px + env(safe-area-inset-bottom,0));left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 16px;border-radius:20px;z-index:9}
-.katex{font-size:1.1em}
+.katex{font-size:1.1em;direction:ltr;unicode-bidi:isolate}.katex-display{direction:ltr}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 body{font-size:calc(16px*var(--fs,1))}
 header select{max-width:120px}
@@ -54,7 +54,7 @@ header select{max-width:120px}
 const $=(s,r=document)=>r.querySelector(s),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function H(t,a,...k){const e=document.createElement(t);for(const[n,v]of Object.entries(a||{})){if(n.startsWith('on'))e.addEventListener(n.slice(2),v);else if(n==='html')e.innerHTML=v;else if(v!==false&&v!=null)e.setAttribute(n,v)}for(const c of k.flat())if(c!=null)e.append(c);return e}
 const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
-const K='br.';const DEF={theme:'auto',lean:'',leanMode:'off',leanV:2,leanPort:8765,leanAuto:true,ui:'ar',digits:'latn',fs:100,mastery:3,voice:false,rate:1};
+const K='br.';const DEF={theme:'auto',lean:'',leanMode:'off',leanV:2,leanPort:8765,leanAuto:true,ui:'ar',digits:'latn',fs:100,mastery:3,voice:false,rate:1,multi:false,multiN:3};
 const _s=store.get(K+'s',{});let S=Object.assign({cur:{},prog:{},cards:[],packs:{}},_s);S.cfg=Object.assign({},DEF,_s.cfg);if(_s.cfg&&_s.cfg.lean&&!_s.cfg.leanMode)S.cfg.leanMode='custom';if(!_s.cfg||_s.cfg.leanV!==2){if(['auto','local'].includes(S.cfg.leanMode))S.cfg.leanMode='off'}
 const save=()=>store.set(K+'s',S);
 function theme(){const t=S.cfg.theme;t==='auto'?document.documentElement.removeAttribute('data-theme'):document.documentElement.setAttribute('data-theme',t)}
@@ -177,6 +177,9 @@ const D={
 's.dark':['داكن','Dark','Dunkel'],
 's.fs':['حجم الخط','Text size','Schriftgröße'],
 's.learn':['التعلّم','Learning','Lernen'],
+'s.multi':['السماح بدمج عدة قواعد في خطوة برهان واحدة','Allow several rules in one proof step','Mehrere Regeln in einem Beweisschritt erlauben'],
+'s.multin':['أقصى عدد قواعد في الخطوة','Max rules per step','Max. Regeln pro Schritt'],
+'p.jump':['الخطوة {0} تقفز إلى النتيجة مباشرة. اكتب خطوات وسيطة تصل بها إلى الطرف الآخر.','Step {0} jumps straight to the result. Write intermediate steps that lead to the other side.','Schritt {0} springt direkt zum Ergebnis. Schreibe Zwischenschritte.'],
 's.mast':['حلول صحيحة لإتقان الدرس','Correct solutions to master a lesson','Richtige Lösungen zum Beherrschen einer Lektion'],
 's.voice':['قراءة شرح الدرس صوتيًا','Read lesson text aloud','Lektionstext vorlesen'],
 's.rate':['سرعة القراءة','Speaking speed','Sprechgeschwindigkeit'],
@@ -316,7 +319,11 @@ if(a[0]==='=')return{ok:false,s:i,L,m:t('c.noeq',i+1)};
 if(!sm(a,prev,I.env))return{ok:false,s:i,L,m:t('c.same',i+1)};
 let e=null;try{e=explain(prev,a,rl)}catch(x){}
 if(i===0&&(!e||e.same)){let e2=null;try{e2=explain(goal,a,rl)}catch(x){}if(e2&&!e2.same){e=e2;[prev,goal]=[goal,prev]}}
-if(!e)return{ok:false,s:i,L,m:t('p.leap',i+1)};used.push(e.name);prev=a}
+const MU=S.cfg.multi?Math.max(2,Math.min(6,+S.cfg.multiN||3)):0;
+if(!e&&MU){try{e=explainN(prev,a,rl,MU)}catch(x){}if(!e&&i===0){try{const e2=explainN(goal,a,rl,MU);if(e2){e=e2;[prev,goal]=[goal,prev]}}catch(x){}}}
+if(!e)return{ok:false,s:i,L,m:t('p.leap',i+1)};
+if(e.n>1&&i<2&&cn(rn(toN(a)))===cn(rn(toN(goal))))return{ok:false,s:i,L,m:t('p.jump',i+1)};
+used.push(e.name);prev=a}
 if(cn(rn(toN(prev)))!==cn(rn(toN(goal))))return{ok:false,L,s:L.length-1,m:t('p.notreached')};
 return{ok:true,L,used}}
 const sol=I.ex.type==='solve';let prev=P(lx(I.eq)),got=[];
@@ -383,6 +390,8 @@ function ruleSet(c,lid){const by={};c.lessons.forEach(l=>by[l.id]=l);const seen=
 const go=(id,self)=>{const l=by[id];if(!l||seen.has(id))return;seen.add(id);(l.prereqs||[]).forEach(p=>go(p,false));(l.rules||[]).forEach(r=>{if(r.lhs&&r.rhs&&!(self&&r.lemma))out.push(r)})};go(lid,true);return out}
 function explain(prev,next,rules){const A=rn(toN(prev)),tg=cn(rn(toN(next)));if(cn(A)===tg)return{name:t('p.arith'),same:true};
 for(const r of rules){const c=compRule(r);if(!c)continue;for(const[L,R]of c.dirs)for(const x of cands(A,L,R))if(cn(rn(x))===tg)return{name:r.name}}return null}
+function explainN(prev,next,rules,depth){const tg=cn(rn(toN(next)));let fr=[{n:rn(toN(prev)),p:[]}];const seen=new Set([cn(fr[0].n)]);let cnt=0;
+for(let d=1;d<=depth;d++){const nx=[];for(const f of fr)for(const r of rules){const c=compRule(r);if(!c)continue;for(const[L,R]of c.dirs)for(const x of cands(f.n,L,R)){const y=rn(x),k=cn(y);if(k===tg)return{name:f.p.concat(r.name).join(' + '),n:d};if(seen.has(k))continue;seen.add(k);nx.push({n:y,p:f.p.concat(r.name)});if(++cnt>1500)return null}}fr=nx;if(!fr.length)break}return null}
 function rec(cid,lid,ei,ok,I){const k=[cid,lid,ei].join('|');let c=S.cards.find(x=>x.k===k);const D=864e5;
 if(!ok){c?(c.iv=0,c.n=0,c.d=Date.now()):S.cards.push({k,cid,lid,ei,iv:0,n:0,d:Date.now(),tag:I.ex.trap||''})}
 else{if(c){c.n++;c.iv=c.n===1?1:Math.round((c.iv||1)*2.5);c.d=Date.now()+c.iv*D;if(c.iv>30)S.cards=S.cards.filter(x=>x!==c)}
@@ -666,6 +675,8 @@ S.packs[C.ui]?H('button',{onclick:()=>{delete S.packs[C.ui];C.ui='ar';rerun()}},
 w.append(H('h2',{},t('s.look')),rowf(t('s.theme'),sel([['auto',t('s.auto')],['light',t('s.light')],['dark',t('s.dark')]],C.theme,v=>{C.theme=v;save();theme()})),
 rowf(t('s.fs'),H('input',{type:'range',min:80,max:140,step:10,value:C.fs,'aria-label':t('s.fs'),oninput:e=>{C.fs=+e.target.value;save();applyUI()}})));
 w.append(H('h2',{},t('s.learn')),rowf(t('s.mast'),H('input',{type:'number',min:1,max:10,value:C.mastery,style:'width:72px',onchange:e=>{C.mastery=Math.max(1,Math.min(10,Math.round(+e.target.value)||3));save()}})),
+rowf(t('s.multi'),chkb(C.multi,v=>{C.multi=v;save();route()})),
+...(C.multi?[rowf(t('s.multin'),H('input',{type:'number',min:2,max:6,value:C.multiN,style:'width:72px',onchange:e=>{C.multiN=Math.max(2,Math.min(6,Math.round(+e.target.value)||3));save()}}))]:[]),
 rowf(t('s.voice'),chkb(C.voice,v=>{C.voice=v;save()})),
 rowf(t('s.rate'),sel([['.8','0.8×'],['1','1×'],['1.25','1.25×']],String(C.rate),v=>{C.rate=+v;save()})));
 w.append(H('h2',{},t('s.lean')),H('p',{class:'mut'},t('s.leanhelp')),rowf(t('s.mode'),sel([['auto',t('m.auto')],['off',t('m.off')],['custom',t('m.custom')]],C.leanMode,x=>{C.leanMode=x;save();route()})),rowf(t('s.autochk'),chkb(C.leanAuto,x=>{C.leanAuto=x;save()})));
